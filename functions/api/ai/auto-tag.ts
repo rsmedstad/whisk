@@ -59,14 +59,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // Load user-created custom tags from the tag index so AI can reuse them
   let allTags = [...PRESET_TAGS];
   try {
-    const tagIndex = await env.WHISK_KV.get("tag_index", "json") as
-      | { name: string; type?: string }[]
+    const tagIndex = await env.WHISK_KV.get("tags:index", "json") as
+      | { tags?: { name: string; type?: string }[] }
       | null;
-    if (tagIndex) {
+    if (tagIndex?.tags) {
       const presetSet = new Set(PRESET_TAGS);
-      const customTags = tagIndex
-        .map((t) => t.name)
-        .filter((n) => !presetSet.has(n));
+      // The saved index also holds presets, including the speed tags excluded above
+      const customTags = tagIndex.tags
+        .filter((t) => t.type === "custom" && !presetSet.has(t.name))
+        .map((t) => t.name);
       allTags = [...PRESET_TAGS, ...customTags];
     }
   } catch {
