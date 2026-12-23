@@ -38,178 +38,67 @@ Plan on heavy, build on standard when a job needs both: write the plan as a hand
 
 ## Repo-specific notes
 
-**Stack**: React 19 + React Router 7 SPA, Vite + TypeScript strict, Tailwind CSS 4, Bun. Backend is Cloudflare Pages Functions in `functions/api/` with KV, R2 and Vectorize. Personal recipe manager PWA, open-source and self-hostable.
+Whisk is a personal recipe manager PWA (repo `rsmedstad/whisk`), open-source and self-hostable.
 
-**Tests and checks**: `bun test` (tests in `tests/`), `bun run build` (`tsc && vite build`), `npx tsc --noEmit`.
+**Stack**: React 19 + React Router 7 SPA, Vite + TypeScript strict (`noUncheckedIndexedAccess`), Tailwind CSS 4, Bun. Backend is Cloudflare Pages Functions in `functions/api/` with KV (data), R2 (photos, bucket `whisk-photos`) and Vectorize (embeddings via Workers AI bge-base-en-v1.5, semantic recipe search). AI providers (all optional): Groq, OpenAI, Anthropic, Google Gemini, xAI Grok, Cerebras.
 
-**Deploy**: `bun run deploy` (build + `wrangler pages deploy`, Pages project `whisk`); GitHub Actions in `.github/workflows/` (deploy, demo, discover refresh). Production URL is whisk-15t.pages.dev. Deploys follow the deploy rule in Hard rules.
-
-**Gotchas**:
-- The carried-over "What NOT to Do" says not to add test files, but `tests/` and `bun test` now exist. Adding tests there is fine; the rest of that list still holds.
-- R2 photo keys need the `photos/` prefix; run `scripts/rebuild-index.ts` after bulk KV recipe edits (details below).
-- Discover feed sources AllRecipes and Serious Eats block Cloudflare IPs, so the feed can silently become NYT-only.
-
-**Skills** (in `.claude/skills/`, currently untracked locally):
-- `/verify`: build, launch, and drive the app end-to-end (bearer-token auth, recipes, Discover feed).
-- `/reindex-vectorize`: rebuild or backfill the Vectorize semantic index and check per-source Discover feed health.
-- No `/add-migration` here: Whisk uses KV/R2/Vectorize, not D1.
-
-The section below was carried over unchanged (headings demoted) from the repo's previous `CLAUDE.md`.
-
-### Previous CLAUDE.md (carried over)
-
-#### Whisk — Project Rules for Claude Code
-
-##### Project Overview
-
-Whisk is a personal recipe manager PWA deployed on Cloudflare Pages + Workers.
-Repo: `rsmedstad/whisk` | Open-source (self-hostable)
-
-##### Tech Stack
-
-- **Runtime**: Bun (package manager + script runner)
-- **Framework**: React 19 + React Router 7 (SPA, client-side routing)
-- **Build**: Vite 7 + TypeScript 5.9 (strict mode, `noUncheckedIndexedAccess: true`)
-- **Styling**: Tailwind CSS 4 (Vite plugin, `@theme` CSS custom properties)
-- **Backend**: Cloudflare Pages Functions (file-based routing in `functions/api/`)
-- **Storage**: Cloudflare KV (data) + R2 (photos) + Vectorize (recipe embeddings)
-- **AI Providers**: Groq, OpenAI, Anthropic, Google Gemini, xAI Grok (all optional)
-- **AI Infrastructure**: Workers AI (embeddings via bge-base-en-v1.5) + Vectorize (semantic recipe search)
-
-##### Commands
+### Commands
 
 ```bash
 bun install          # Install dependencies
-bun run dev          # Start Vite dev server on :5173
+bun run dev          # Vite dev server on :5173
 bun run build        # TypeScript check + Vite production build (tsc && vite build)
 bun run preview      # Preview production build locally
-bun run deploy       # Build + deploy to Cloudflare Pages
+bun run deploy       # Build + wrangler pages deploy (Pages project `whisk`)
+bun test             # Tests in tests/
 npx tsc --noEmit     # Type-check only (no build)
 ```
 
-##### Architecture
+### Deploy
 
-###### Directory Structure
+GitHub Actions in `.github/workflows/` (deploy, demo, discover refresh); a push to `main` deploys. Production URL is whisk-15t.pages.dev. Deploys follow the deploy rule in Hard rules.
 
-```
-src/
-  App.tsx              # Root component, routing, hook composition
-  main.tsx             # Entry point, renders <App />
-  types/index.ts       # ALL TypeScript interfaces (Recipe, ShoppingList, MealPlan, etc.)
-  lib/                 # Pure utilities (no React, no side effects)
-    api.ts             # Fetch wrapper with auth token management
-    cache.ts           # localStorage cache layer for offline-first
-    seasonal.ts        # Holiday/season detection, accent palettes, AI context
-    categories.ts      # Shopping item categorization
-    compress.ts        # Client-side image compression
-    tags.ts            # Preset tag definitions
-    units.ts           # Unit conversion
-    markdown.tsx       # Lightweight markdown renderer for AI chat (bold, italic, lists)
-    utils.ts           # classNames() helper
-  hooks/               # Custom React hooks (data + UI)
-    useRecipes.ts      # Recipe CRUD + optimistic updates
-    useShoppingList.ts # Shopping list management
-    useMealPlan.ts     # Meal plan CRUD + week navigation
-    useTags.ts         # Tag index management
-    useAuth.ts         # Login/logout + token persistence
-    useTheme.ts        # System/light/dark/seasonal theme
-    useCapabilities.ts # AI feature availability from /api/capabilities
-    useTimers.ts       # Concurrent cooking timers
-    useWakeLock.ts     # Screen wake lock for cook mode
-    useSpeech.ts       # Web Speech API text-to-speech
-    useImageCompress.ts
-  styles/
-    app.css            # Tailwind imports + seasonal accent palette overrides
-  components/
-    BottomNav.tsx      # 5-tab navigation (Recipes, Discover, Ask, Plan, List)
-    InstallPrompt.tsx  # Platform-aware PWA install instructions
-    Settings.tsx       # Full settings page (theme, units, AI status, data, danger zone)
-    auth/Login.tsx     # Onboarding: join existing book or setup new
-    ui/                # Reusable primitives (Button, Card, Input, TextArea, etc.)
-    recipes/           # RecipeList, RecipeDetail, RecipeForm, CookMode
-    discover/          # Discover tab (recipe browser + AI identify)
-    suggest/           # SuggestChat / Ask tab (AI assistant with agentic capabilities)
-    list/              # ShoppingList
-    plan/              # MealPlan
+### Gotchas
 
-functions/api/         # Cloudflare Pages Functions (serverless API)
-  _middleware.ts       # Auth middleware (Bearer token validation via KV)
-  auth.ts              # POST /api/auth — password → token
-  capabilities.ts      # GET /api/capabilities — which AI features are available
-  recipes.ts           # GET/POST /api/recipes — index + create
-  recipes/[id].ts      # GET/PUT/DELETE /api/recipes/:id
-  tags.ts              # GET/PUT /api/tags
-  upload.ts            # POST /api/upload — photo → R2
-  plan.ts              # GET/PUT /api/plan
-  ai/chat.ts           # POST /api/ai/chat
-  ai/suggest.ts        # POST /api/ai/suggest
-  ai/auto-tag.ts       # POST /api/ai/auto-tag — AI tag + difficulty estimation
-  discover/feed.ts     # GET/POST/PATCH/DELETE /api/discover/feed — curated feed management
-  identify/photo.ts    # POST /api/identify/photo
-  import/url.ts        # POST /api/import/url — scrape recipe from URL (with Browser Rendering fallback)
-  import/parse.ts      # POST /api/import/parse — AI-powered text parsing for bulk import
-  share/               # Public share link creation + access
-  shopping/scan.ts     # POST /api/shopping/scan — OCR handwritten list
+- R2 photo keys need the `photos/` prefix, including uploads via the R2 REST API. A recipe's `thumbnailUrl` is stored as `/photos/filename.jpg`, and `functions/photos/[[path]].ts` prepends `photos/` to form the R2 key, so the key must match.
+- After any bulk KV recipe edits, run `scripts/rebuild-index.ts` to regenerate `recipes:index`.
+- Discover feed sources AllRecipes and Serious Eats block Cloudflare IPs, so the feed can silently become NYT-only.
 
-functions/lib/         # Shared backend utilities
-  ai-providers.ts      # Multi-provider AI caller (non-streaming + SSE streaming)
-  embeddings.ts        # Vectorize + Workers AI: generate/upsert/query recipe embeddings
+### Architecture
 
-public/
-  manifest.json        # PWA manifest (standalone, orange theme)
-  sw.js                # Service worker (stale-while-revalidate caching)
-  icons/               # App icons (favicon.svg, apple-touch-icon, 192/512 PNG)
-```
+- **Local-first with background sync**: hooks read from the localStorage cache first, fetch from the API in the background, then merge. Mutations update the cache immediately and fire API calls (optimistic UI).
+- **Code splitting**: all routes except home (`RecipeList`) are lazy-loaded (`lazyRetry` in `src/App.tsx`) under `<Suspense>`. Keep this pattern for new routes.
+- **Layout conventions**: `src/lib/` holds pure utilities (no React, no side effects); hooks hold all stateful logic and components are thin render layers.
+- **Auth**: single shared password (`APP_SECRET`) gives a bearer token stored in KV with a 30-day TTL. No user accounts, no sessions table (household members are names in KV). `functions/api/_middleware.ts` protects all API routes except `/api/auth`, `/api/image-proxy` and GET `/api/share/*`. With `DEMO_MODE` on, guests can read and use a rate-limited list of non-persisting POSTs; other writes are blocked. `/mcp` (`functions/mcp.ts`) has its own `WHISK_MCP_TOKEN`.
+- **KV keys**: `recipe:{id}` records are the source of truth; `recipes:index` is a derived cache (`functions/lib/recipe-index.ts`). Others include `session:`, `shopping:current`, `plan:`, `tags:index`.
+- **Seasonal theme**: Tailwind CSS 4's `@theme` creates `--color-orange-*` vars. The `[data-accent="..."]` selectors in `src/styles/app.css` override them for seasonal palettes. No component changes needed; swap the `data-accent` attribute on `<html>`.
+- **AI provider flexibility**: provider keys are all optional. `/api/capabilities` auto-detects which are configured, `/api/ai/config` stores per-function provider and model choices in KV, and components receive boolean flags (`chatEnabled`, `visionEnabled`) and show degradation banners.
 
-###### Key Patterns
+### Coding conventions
 
-1. **Local-first with background sync**: Hooks read from localStorage cache first, fetch from API in background, merge updates. Optimistic UI — mutations update cache immediately and fire API calls.
-
-2. **Code splitting**: All routes except home (`RecipeList`) are `React.lazy()` loaded. Keep this pattern for any new routes.
-
-3. **All types in one file**: `src/types/index.ts` is the single source of truth for all interfaces. Don't scatter type definitions across files.
-
-4. **File-based API routing**: Cloudflare Pages Functions use filesystem convention. `functions/api/foo.ts` → `POST|GET /api/foo`. Dynamic params via `[id].ts`.
-
-5. **Auth model**: Single shared password (`APP_SECRET` env var) → bearer token stored in KV with 30-day TTL. No user accounts, no sessions table. Middleware at `_middleware.ts` protects all routes except `/api/auth` and `/api/share/`.
-
-6. **Seasonal theme via CSS custom properties**: Tailwind CSS 4's `@theme` creates `--color-orange-*` vars. The `[data-accent="..."]` selectors in `app.css` override these for seasonal palettes. Zero component changes needed — just swap the `data-accent` attribute on `<html>`.
-
-7. **AI provider flexibility**: The `Env` type has optional keys for 6 providers. `/api/capabilities` auto-detects which are configured. `/api/ai/config` stores per-function provider+model choices in KV. Components receive boolean flags (`chatEnabled`, `visionEnabled`) and show graceful degradation banners. The Settings page has a full AI configuration UI with simple and advanced modes.
-
-##### Coding Conventions
-
-###### TypeScript
-- Strict mode is ON with `noUncheckedIndexedAccess` — array indexing and Record lookups return `T | undefined`. Always null-check.
-- Use named exports (not default exports) for components and hooks.
-- Use `interface` for object shapes, `type` for unions/aliases.
-
-###### React
+- Strict mode: array indexing and Record lookups return `T | undefined`. Always null-check.
+- Named exports only, no default exports.
+- Use `interface` for object shapes, `type` for unions and aliases.
+- All interfaces live in `src/types/index.ts`; don't scatter type definitions. Component props interfaces may be inline or co-located.
 - Function components only. No class components.
-- Props interfaces defined inline or co-located with the component.
-- Hooks for all stateful logic — components should be thin render layers.
-- Use `React.lazy()` + `<Suspense>` for route-level code splitting.
-
-###### Styling
-- Tailwind CSS 4 utility classes only. No CSS modules, no styled-components, no inline `style={}`.
+- Tailwind CSS 4 utility classes only. No CSS modules, styled-components, or inline `style={}`, and no other CSS framework (Bootstrap, Material UI).
 - Color palette: `stone` for neutrals, `orange` for accents (overridden by seasonal theme).
-- Dark mode: use `dark:` variant classes. The app supports system, light, dark, and seasonal themes.
-- Mobile-first: design for small screens, add responsive breakpoints (`sm:`, `md:`, `lg:`) as needed.
-- Safe areas: use `var(--sat)`, `var(--sab)` for iOS safe area insets.
+- Dark mode uses `dark:` variants. The app supports system, light, dark, and seasonal themes.
+- Mobile-first: design for small screens, add `sm:`, `md:`, `lg:` as needed. Use `var(--sat)`, `var(--sab)` for iOS safe area insets.
+- API functions export `onRequest` (middleware) or `onRequestGet`/`onRequestPost`/etc., typed with `PagesFunction<Env>`, returning JSON `Response` objects with appropriate status codes.
+- localStorage keys are all prefixed `whisk_`.
+- Tests go in `tests/`.
 
-###### API Functions
-- Each function file exports `onRequest` (for middleware) or `onRequestGet`/`onRequestPost`/etc.
-- Type the context with `PagesFunction<Env>`.
-- Return `Response` objects with appropriate status codes and JSON content type.
-- All data stored in KV under prefixed keys: `recipe:`, `recipe_index`, `session:`, `shopping_list`, `meal_plan`, `tag_index`.
-- Photos stored in R2 bucket `whisk-photos` under the `photos/` key prefix (e.g. `photos/import-abc123.jpg`). The `thumbnailUrl` field on recipes stores the path as `/photos/import-abc123.jpg`, and the serving route at `functions/photos/[[path]].ts` prepends `photos/` to form the R2 key. **When uploading to R2 via the REST API, always include the `photos/` prefix in the object key.**
+### What not to do
 
-###### localStorage Keys
-All prefixed with `whisk_`: `whisk_token`, `whisk_theme`, `whisk_units`, `whisk_temp_unit`, `whisk_show_grams`, `whisk_display_name`, `whisk_household_size`, `whisk_install_dismissed`, etc.
+- Don't add a state management library (Redux, Zustand); hooks + localStorage is the pattern.
+- Don't add a database client; all server data goes through KV/R2 via Cloudflare bindings.
+- Don't add SSR; this is a client-side SPA deployed as static files.
+- Don't commit `.env`, `.dev.vars`, or any API keys.
 
-##### Environment Variables
+### Environment variables
 
-Set in Cloudflare dashboard or `.dev.vars` locally:
+Set in the Cloudflare dashboard or `.dev.vars` locally:
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -217,14 +106,18 @@ Set in Cloudflare dashboard or `.dev.vars` locally:
 | `GROQ_API_KEY` | No | Groq API (fast text + vision, llama models) |
 | `GEMINI_API_KEY` | No | Google Gemini API (free tier, text + vision) |
 | `CEREBRAS_API_KEY` | No | Cerebras API (fastest inference, free tier) |
-| `OPENAI_API_KEY` | No | OpenAI API (GPT-4.1/4o, vision) |
-| `ANTHROPIC_API_KEY` | No | Anthropic API (Claude 4.5/4.6, vision) |
+| `OPENAI_API_KEY` | No | OpenAI API (text + vision) |
+| `ANTHROPIC_API_KEY` | No | Anthropic API (text + vision) |
 | `XAI_API_KEY` | No | xAI Grok API (text + vision) |
 | `APIFY_API_TOKEN` | No | Apify API (Instagram post scraping, free $5/mo tier) |
+| `CF_ACCOUNT_ID`, `CF_BR_TOKEN` | No | Cloudflare Browser Rendering for recipe import |
+| `UNSPLASH_ACCESS_KEY` | No | Unsplash photos |
+| `WHISK_MCP_TOKEN` | No | Bearer token for `/mcp` only |
+| `DEMO_MODE`, `OWNER_PASSWORD` | No | Public demo mode and its owner login |
 
-At least one AI provider key is needed for AI features. Vision requires a provider that supports image input. Free options with vision: Groq (Llama 4 Scout), Gemini (2.5 Flash). Configurable per-feature in Settings > AI Model Configuration.
+At least one AI provider key is needed for AI features. Vision requires a provider that supports image input; free options include Groq and Gemini. Configurable per feature in Settings > AI Model Configuration.
 
-##### PWA Requirements
+### PWA requirements
 
 - `manifest.json` must have valid icons, `display: standalone`, correct `start_url`
 - Service worker (`sw.js`) caches static assets and API responses
@@ -232,33 +125,19 @@ At least one AI provider key is needed for AI features. Vision requires a provid
 - `apple-mobile-web-app-capable` and `apple-mobile-web-app-status-bar-style` meta tags
 - App must work offline for cached data (read from localStorage cache)
 
-##### Data Scripts (`scripts/`)
+### Data scripts (`scripts/`)
 
-One-off Bun scripts for bulk recipe data operations. They use the Cloudflare REST API directly (KV + R2) with the wrangler OAuth token from `%APPDATA%/xdg.config/.wrangler/config/default.toml`.
+One-off Bun scripts for bulk recipe data operations (`list-recipes.ts`, `rebuild-index.ts` and others). They use the Cloudflare REST API directly (KV + R2), need `CF_ACCOUNT_ID`, and authenticate with `CLOUDFLARE_API_TOKEN` or the local wrangler OAuth token (`scripts/lib/cloudflare.ts`). If KV list returns null results, the OAuth token may have expired; run `npx wrangler whoami` to re-authenticate.
 
-###### Key scripts
-- `list-recipes.ts` — List all recipes with IDs, titles, thumbnail/ingredient/step counts
-- `rebuild-index.ts` — Rebuild the `recipe_index` KV key from all `recipe:*` entries
-- `update-recipes.ts` / `update-missing.ts` — Bulk update recipes with scraped data + photos
+Recipe scraping strategy, in order of preference:
 
-###### Recipe scraping strategy (in order of preference)
-1. **Direct fetch** with browser-like headers — works for most recipe sites with JSON-LD
-2. **Cloudflare Browser Rendering** REST API — for JS-heavy sites (uses `CF_BR_TOKEN`). Call `POST /accounts/{id}/browser-rendering/content` with the URL, then extract JSON-LD from the rendered HTML
-3. **Deployed Whisk import API** (`/api/import/url`) — runs Browser Rendering on CF edge, may have different IP/access than direct API calls
-4. **Manual data entry** — last resort for sites that block all automated access (e.g. simplyrecipes.com)
+1. **Direct fetch** with browser-like headers: works for most recipe sites with JSON-LD.
+2. **Cloudflare Browser Rendering** REST API for JS-heavy sites (uses `CF_BR_TOKEN`): `POST /accounts/{id}/browser-rendering/content` with the URL, then extract JSON-LD from the rendered HTML.
+3. **Deployed Whisk import API** (`/api/import/url`): runs Browser Rendering on the CF edge, may have different IP/access than direct API calls.
+4. **Manual data entry**: last resort for sites that block all automated access (e.g. simplyrecipes.com).
 
-###### Common pitfalls
-- **R2 key prefix**: When uploading photos via R2 REST API, use key `photos/filename.jpg` (not just `filename.jpg`). The serving route prepends `photos/` to the path, so the R2 key must match.
-- **Recipe index**: After any KV recipe updates, always run `rebuild-index.ts` to regenerate `recipe_index`
-- **OAuth token expiry**: If scripts fail with null results from KV list, the wrangler OAuth token may have expired. Run `npx wrangler whoami` to re-authenticate.
+### Skills (`.claude/skills/`)
 
-##### What NOT to Do
-
-- Don't add a CSS framework alongside Tailwind (no Bootstrap, no Material UI)
-- Don't add a state management library (no Redux, no Zustand) — hooks + localStorage is the pattern
-- Don't add a database client — all server data goes through KV/R2 via Cloudflare bindings
-- Don't add SSR — this is a client-side SPA deployed as static files
-- Don't create default exports — use named exports everywhere
-- Don't scatter types — keep them in `src/types/index.ts`
-- Don't add test files yet — testing infrastructure is a future phase
-- Don't commit `.env`, `.dev.vars`, or any API keys
+- `/verify`: build, launch, and drive the app end-to-end (bearer-token auth, recipes, Discover feed).
+- `/reindex-vectorize`: rebuild or backfill the Vectorize semantic index and check per-source Discover feed health.
+- No `/add-migration` here: Whisk uses KV/R2/Vectorize, not D1.
