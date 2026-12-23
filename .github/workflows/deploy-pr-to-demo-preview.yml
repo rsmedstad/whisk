@@ -33,6 +33,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_APP_SECRET: ${{ secrets.PREVIEW_APP_SECRET }}
           PHASE: put-secret
         run: bash scripts/deploy-kitchn-test-to-demo.sh
 
@@ -71,6 +72,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_APP_SECRET: ${{ secrets.PREVIEW_APP_SECRET }}
           PHASE: verify
         run: bash scripts/deploy-kitchn-test-to-demo.sh
 
@@ -88,11 +90,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload preview login (1 day)
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: preview-test-login
-          path: .demo-preview/preview-secret.txt
-          if-no-files-found: ignore
-          retention-days: 1
+      # No preview password is ever uploaded: artifacts on a public repo are
+      # downloadable by any signed-in user. To log in to a preview, use the value
+      # you saved in the PREVIEW_APP_SECRET repository secret.

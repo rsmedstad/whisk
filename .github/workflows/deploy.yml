@@ -65,11 +65,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload preview login (1 day)
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
-        with:
-          name: preview-test-login
-          path: .isolate-preview/preview-secret.txt
-          if-no-files-found: ignore
-          retention-days: 1
+      # No preview password is ever uploaded: artifacts on a public repo are
+      # downloadable by any signed-in user. To log in to a preview, use the value
+      # you saved in the PREVIEW_APP_SECRET repository secret.

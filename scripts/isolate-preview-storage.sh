@@ -312,7 +312,7 @@ PY
 
 write_preview_secret_file() {
   local password="$1"
-  # Never echo the password. File is uploaded as a 1-day artifact.
+  # Never echo the password. Runner-local state between steps; never upload it.
   {
     printf '%s\n' "$password"
     printf '%s\n' "$PREVIEW_URL"
@@ -332,6 +332,7 @@ ensure_password() {
   fi
   local password="${PREVIEW_APP_SECRET:-}"
   if [[ -z "$password" ]]; then
+    echo "::warning::PREVIEW_APP_SECRET is not set. Using a random password that is not published, so nobody can log in to this preview."
     password="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 28)"
   fi
   if [[ ${#password} -lt 20 ]]; then
