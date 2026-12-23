@@ -4,6 +4,7 @@ import {
   resolveConfig,
   callTextAI,
 } from "../../lib/ai-providers";
+import { logError } from "../../lib/errors";
 import { parseIngredientLine } from "../../../src/lib/ingredient-parse";
 import { DEFAULT_DISCOVER_CONFIG, migrateDiscoverConfig } from "../../lib/discover-config";
 import {
@@ -851,7 +852,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
         return { sourceId: src.id, items };
       } catch (err) {
         brWarnings.push(`Failed to scrape ${src.label}`);
-        return { sourceId: src.id, items: [], error: err instanceof Error ? err.message : "scrape failed" };
+        // Stored as sourceHealth.lastError, which GET /api/discover/config returns.
+        logError(`Discover scrape (${src.id})`, err);
+        return { sourceId: src.id, items: [], error: "scrape failed" };
       }
     })
   );

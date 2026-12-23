@@ -1,5 +1,6 @@
 import { loadAIConfig, resolveConfig, callTextAI, type ProviderEnv } from "../../lib/ai-providers";
 import { wrapUntrusted } from "../../lib/untrusted";
+import { errorResponse, readJsonObject } from "../../lib/errors";
 import {
   MIN_RECIPE_TEXT_CHARS,
   cleanRecipeText,
@@ -18,12 +19,9 @@ const TAGS = ["PAGE_TEXT"];
 // POST /api/import/text — turn pasted recipe page text into a recipe (behind the
 // standard auth middleware). No page fetch: the user copied the text themselves.
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  let body: { text?: unknown };
-  try {
-    body = (await request.json()) as { text?: unknown };
-  } catch {
-    return json({ error: "Invalid JSON" }, 400);
-  }
+  const parsedBody = await readJsonObject<{ text?: unknown }>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
   const text = typeof body.text === "string" ? cleanRecipeText(body.text) : "";
   if (text.length < MIN_RECIPE_TEXT_CHARS) {
     return json({ error: "Paste the recipe text (ingredients and steps) first." }, 400);
@@ -59,6 +57,6 @@ Rules: only use what is in the text, never invent ingredients or steps. Skip com
     if (!recipe) return json({ error: "Couldn't find a full recipe (title, ingredients and steps) in that text." }, 422);
     return json(recipe);
   } catch (err) {
-    return json({ error: err instanceof Error ? err.message : "AI parsing failed" }, 500);
+    return errorResponse("RecipeText parse", err, "AI parsing failed. Try again.");
   }
 };

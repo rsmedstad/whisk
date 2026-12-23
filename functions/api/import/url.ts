@@ -9,6 +9,7 @@ import {
   RECIPE_FETCH_TIMEOUT_MS,
   fetchWpRestPost,
   fetchWpRestPostHtml,
+  isAbortError,
   isWpRestHost,
   jsonLdAsHtml,
   resolveRecipeSource,
@@ -17,6 +18,7 @@ import {
 } from "../../lib/recipe-fetch";
 import { validateClientJsonLd } from "../../lib/recipe-jsonld";
 import { wrapUntrusted } from "../../lib/untrusted";
+import { errorResponse, logError, readJsonObject, withRef } from "../../lib/errors";
 import { parseIngredientLines } from "../../../src/lib/ingredient-parse";
 
 interface Env extends ProviderEnv {
@@ -145,11 +147,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   try {
     const startedAt = Date.now();
     const budgetLeft = () => IMPORT_BUDGET_MS - (Date.now() - startedAt);
-    const { url: rawUrl, downloadImage, jsonLd } = (await request.json()) as {
+    const parsedBody = await readJsonObject<{
       url: string;
       downloadImage?: boolean;
       jsonLd?: unknown;
-    };
+    }>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { url: rawUrl, downloadImage, jsonLd } = parsedBody.data;
 
     if (!rawUrl) {
       return new Response(JSON.stringify({ error: "URL required" }), {
@@ -549,12 +553,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to import recipe";
-    return new Response(JSON.stringify({ error: message }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    // The client matches "timed out" to show its own timeout message.
+    return errorResponse(
+      "Import URL",
+      err,
+      isAbortError(err) ? "The import timed out." : "Failed to import recipe"
+    );
   }
 };
 
@@ -2287,21 +2291,22 @@ async function handleInstagramImport(
 
     if (!apifyRes.ok) {
       const errText = await apifyRes.text().catch(() => "");
+      const requestId = logError("Instagram scraper", `HTTP ${apifyRes.status}: ${errText.slice(0, 500)}`);
       return {
         status: 422,
         body: {
-          error: `Instagram scraper failed (${apifyRes.status}). The post may be private or unavailable.${errText ? ` Details: ${errText.slice(0, 200)}` : ""}`,
+          error: withRef(`Instagram scraper failed (${apifyRes.status}). The post may be private or unavailable.`, requestId),
+          requestId,
         },
       };
     }
 
     posts = (await apifyRes.json()) as ApifyPostResult[];
   } catch (err) {
+    const requestId = logError("Instagram scraper", err);
     return {
       status: 422,
-      body: {
-        error: `Instagram scraper timed out or failed. ${err instanceof Error ? err.message : ""}`.trim(),
-      },
+      body: { error: withRef("Instagram scraper timed out or failed.", requestId), requestId },
     };
   }
 

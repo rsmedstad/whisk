@@ -6,6 +6,7 @@ import {
   type ProviderEnv,
 } from "../../lib/ai-providers";
 import { queryRecipes } from "../../lib/embeddings";
+import { logError, readJsonObject, withRef } from "../../lib/errors";
 
 interface Env extends ProviderEnv {
   WHISK_KV: KVNamespace;
@@ -128,7 +129,7 @@ async function logAIInteraction(kv: KVNamespace, entry: AILogEntry): Promise<voi
 }
 
 /** Format a user-friendly error message from an AI provider failure */
-function formatAIError(errMsg: string, provider: string, model: string): string {
+export function formatAIError(errMsg: string, provider: string, model: string, requestId: string): string {
   // Look up the display name for the provider
   const displayName = ({ groq: "Groq", cerebras: "Cerebras", openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini", xai: "xAI Grok" } as Record<string, string>)[provider] ?? provider;
   const lower = errMsg.toLowerCase();
@@ -150,13 +151,15 @@ function formatAIError(errMsg: string, provider: string, model: string): string 
   if (lower.includes("500") || lower.includes("502") || lower.includes("503") || lower.includes("internal server error") || lower.includes("service unavailable")) {
     return `The ${displayName} service is having issues right now (${model}). Try again in a moment, or switch to a different provider in Settings > AI.`;
   }
-  // Include the raw error for unrecognized errors to aid debugging
-  return `${displayName} (${model}) error: ${errMsg.slice(0, 300)}. Check Settings > AI or try again.`;
+  // Unrecognized errors can carry provider response bodies, so only a ref goes out.
+  return withRef(`${displayName} (${model}) returned an error. Check Settings > AI or try again.`, requestId);
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   const startTime = Date.now();
-  const body = (await request.json()) as ChatBody;
+  const parsedBody = await readJsonObject<ChatBody>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
   const { messages: rawMessages } = body;
   // Sanitize seasonalContext — limit length and strip control chars
   const seasonalContext = typeof body.seasonalContext === "string"
@@ -581,7 +584,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     } catch (streamErr) {
       // Log stream error with provider details for debugging
       const errMsg = streamErr instanceof Error ? streamErr.message : String(streamErr);
-      console.error(`[Whisk] Stream error (${fnConfig.provider}/${fnConfig.model}):`, errMsg);
+      const streamRef = logError(`Chat stream (${fnConfig.provider}/${fnConfig.model})`, streamErr);
       waitUntil(logAIInteraction(env.WHISK_KV,{ ...baseLog, streaming: true, success: false, durationMs: Date.now() - startTime, error: `stream: ${errMsg.slice(0, 500)}` }).catch(() => {}));
 
       // Don't retry on rate limits or timeouts — retrying just wastes time
@@ -590,7 +593,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       const isTimeout = lowerErr.includes("timeout") || lowerErr.includes("timed out") || lowerErr.includes("aborted") || lowerErr.includes("signal");
       if (isRateLimit || isTimeout) {
         return new Response(
-          JSON.stringify({ content: formatAIError(errMsg, fnConfig.provider, fnConfig.model) }),
+          JSON.stringify({ content: formatAIError(errMsg, fnConfig.provider, fnConfig.model, streamRef) }),
           { headers: { "Content-Type": "application/json" } }
         );
       }
@@ -615,9 +618,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
       } catch (fallbackErr) {
         const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
         waitUntil(logAIInteraction(env.WHISK_KV,{ ...baseLog, streaming: false, success: false, durationMs: Date.now() - startTime, error: `both failed — stream: ${errMsg.slice(0, 250)}, fallback: ${fbMsg.slice(0, 250)}` }).catch(() => {}));
+        const fallbackRef = logError(`Chat fallback (${fnConfig.provider}/${fnConfig.model})`, fallbackErr);
         return new Response(
           JSON.stringify({
-            content: formatAIError(fbMsg, fnConfig.provider, fnConfig.model),
+            content: formatAIError(fbMsg, fnConfig.provider, fnConfig.model, fallbackRef),
           }),
           { headers: { "Content-Type": "application/json" } }
         );
@@ -667,9 +671,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   } catch (textErr) {
     const errMsg = textErr instanceof Error ? textErr.message : String(textErr);
     waitUntil(logAIInteraction(env.WHISK_KV,{ ...baseLog, streaming: false, success: false, durationMs: Date.now() - startTime, error: errMsg.slice(0, 500) }).catch(() => {}));
+    const requestId = logError(`Chat (${fnConfig.provider}/${fnConfig.model})`, textErr);
     return new Response(
       JSON.stringify({
-        content: formatAIError(errMsg, fnConfig.provider, fnConfig.model),
+        content: formatAIError(errMsg, fnConfig.provider, fnConfig.model, requestId),
       }),
       { headers: { "Content-Type": "application/json" } }
     );

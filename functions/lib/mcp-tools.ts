@@ -3,6 +3,7 @@
 // Attribution: household owner via resolveMcpActor (see mcp-actor.ts).
 
 import { normalizeRecipeInput } from "./recipe-input";
+import { logError, withRef } from "./errors";
 import { resolveMcpActor, type McpActor } from "./mcp-actor";
 import { onRequestPost as importUrlPost } from "../api/import/url";
 import { queryRecipes } from "./embeddings";
@@ -611,8 +612,8 @@ export async function callTool(
         return textResult({ error: `unknown tool: ${name}` }, true);
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return textResult({ error: msg }, true);
+    const requestId = logError(`MCP tool ${name}`, err);
+    return textResult({ error: withRef("Tool failed", requestId), requestId }, true);
   }
 }
 

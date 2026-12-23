@@ -4,6 +4,7 @@ import {
   callTextAI,
   type ProviderEnv,
 } from "../../lib/ai-providers";
+import { logError, readJsonObject } from "../../lib/errors";
 
 interface Env extends ProviderEnv {
   WHISK_KV: KVNamespace;
@@ -16,7 +17,9 @@ interface SuggestBody {
 
 // POST /api/ai/suggest - Seasonal recipe suggestions
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  const body = (await request.json()) as SuggestBody;
+  const parsedBody = await readJsonObject<SuggestBody>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
   // Sanitize seasonalContext — it's generated client-side from date logic,
   // but the API accepts it as POST param so we limit length and strip control chars
   const seasonalContext = typeof body.seasonalContext === "string"
@@ -106,7 +109,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       JSON.stringify({ suggestions: parsed.suggestions ?? parsed }),
       { headers: { "Content-Type": "application/json" } }
     );
-  } catch {
+  } catch (err) {
+    logError("Suggest", err);
     return new Response(
       JSON.stringify({ suggestions: [], message: "Failed to generate suggestions" }),
       { headers: { "Content-Type": "application/json" } }
