@@ -204,6 +204,7 @@ ensure_password() {
   fi
   local password="${PREVIEW_APP_SECRET:-}"
   if [[ -z "$password" ]]; then
+    echo "::warning::PREVIEW_APP_SECRET is not set. Using a random password that is not published, so nobody can log in to this preview."
     password="$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 28)"
   fi
   if [[ ${#password} -lt 20 ]]; then

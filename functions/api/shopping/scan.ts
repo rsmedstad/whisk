@@ -4,6 +4,7 @@ import {
   callVisionAI,
   type ProviderEnv,
 } from "../../lib/ai-providers";
+import { logError, withRef } from "../../lib/errors";
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -59,7 +60,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
 
   // Read photo from form data
   const uploadStart = Date.now();
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return Response.json({ error: "Invalid form data" }, { status: 400 });
+  }
   const photo = formData.get("photo") as File | null;
 
   if (!photo) {
@@ -158,10 +164,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
     const totalMs = Date.now() - startTime;
     const errMsg = err instanceof Error ? err.message : "Failed to scan list";
     const isParseError = errMsg.startsWith("AI_PARSE_ERROR");
-    const publicMessage = isParseError
-      ? "The AI response couldn't be parsed. Try a different photo or provider."
-      : errMsg;
-    console.error(`[Whisk] Scan error (${fnConfig.provider}/${fnConfig.model}):`, errMsg);
+    const requestId = logError(`Scan (${fnConfig.provider}/${fnConfig.model})`, err);
+    const publicMessage = withRef(
+      isParseError
+        ? "The AI response couldn't be parsed. Try a different photo or provider."
+        : "The AI provider couldn't process this photo. Try again, or check Settings > AI.",
+      requestId
+    );
     waitUntil(logScanInteraction(env.WHISK_KV, {
       ...baseLog,
       success: false,

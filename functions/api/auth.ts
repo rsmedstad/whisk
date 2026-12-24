@@ -1,3 +1,5 @@
+import { logError, readJsonObject } from "../lib/errors";
+
 interface Env {
   APP_SECRET: string;
   OWNER_PASSWORD?: string;
@@ -107,8 +109,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       );
     }
 
-    const body = (await request.json()) as { password: string; name?: string };
-    const { password, name } = body;
+    const parsedBody = await readJsonObject<{ password: string; name?: string }>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { password, name } = parsedBody.data;
 
     if (!password || !env.APP_SECRET) {
       return new Response(JSON.stringify({ error: "Invalid request" }), {
@@ -238,7 +241,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       }),
       { headers: { "Content-Type": "application/json" } }
     );
-  } catch {
+  } catch (err) {
+    logError("Auth", err);
     return new Response(JSON.stringify({ error: "Server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

@@ -4,6 +4,7 @@ import {
   callTextAI,
   type ProviderEnv,
 } from "../../lib/ai-providers";
+import { readJsonObject } from "../../lib/errors";
 
 interface Env extends ProviderEnv {
   WHISK_KV: KVNamespace;
@@ -146,8 +147,9 @@ function preProcess(items: InputItem[]): { merged: SmartItem[]; remaining: Input
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const startTime = Date.now();
 
-  const body = (await request.json()) as { items?: InputItem[] };
-  const items = body.items;
+  const parsedBody = await readJsonObject<{ items?: InputItem[] }>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const items = parsedBody.data.items;
 
   if (!Array.isArray(items) || items.length === 0) {
     return new Response(

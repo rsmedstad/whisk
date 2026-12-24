@@ -122,7 +122,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   // Demo guest path: unauthenticated OR non-owner token — same restrictions.
-  // Allow all GETs (browsing is free).
+  // AI logs hold raw provider errors and other visitors' prompts.
+  if (method === "GET" && pathname.startsWith("/api/ai/logs")) {
+    return addSecurityHeaders(Response.json([]));
+  }
+
+  // Allow all other GETs (browsing is free).
   if (method === "GET") {
     return addSecurityHeaders(await context.next());
   }

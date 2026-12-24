@@ -4,6 +4,7 @@ import {
   callTextAI,
   type ProviderEnv,
 } from "../../lib/ai-providers";
+import { errorResponse, readJsonObject } from "../../lib/errors";
 
 interface Env extends ProviderEnv {
   WHISK_KV: KVNamespace;
@@ -22,8 +23,9 @@ interface ParsedEntry {
 
 // POST /api/import/parse — AI-powered recipe list parsing
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  const body = (await request.json()) as ParseBody;
-  const { text } = body;
+  const parsedBody = await readJsonObject<ParseBody>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const { text } = parsedBody.data;
 
   if (!text || text.trim().length < 3) {
     return new Response(
@@ -126,9 +128,6 @@ Example output:
       { headers: { "Content-Type": "application/json" } }
     );
   } catch (err) {
-    return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : "AI parsing failed" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    return errorResponse("RecipeList parse", err, "AI parsing failed. Try again.");
   }
 };
