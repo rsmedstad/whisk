@@ -611,7 +611,7 @@ export function RecipeForm({ allTags, onAddTag, chatEnabled }: RecipeFormProps) 
 
   return (
     <div className="min-h-screen pb-24">
-      <div className="sticky top-0 z-30 flex items-center justify-between bg-white/95 backdrop-blur-sm dark:bg-stone-950/95 border-b border-stone-200 dark:border-stone-800 px-4 py-3 pt-[calc(var(--sat)+0.75rem)]">
+      <div className="sticky top-0 z-30 flex items-center justify-between bg-white dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 px-4 py-3 pt-[calc(var(--sat)+0.75rem)]">
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-1 text-stone-600 dark:text-stone-400 text-sm font-medium"
