@@ -240,7 +240,7 @@ export function ImportRecipes({ onImportComplete }: ImportRecipesProps) {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm dark:bg-stone-950/95 border-b border-stone-200 dark:border-stone-800 px-4 pt-(--sat)">
+      <div className="sticky top-0 z-30 bg-white dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 px-4 pt-(--sat)">
         <div className="flex items-center gap-3 py-3">
           <button
             onClick={() => (mode === "preview" ? handleBack() : navigate(-1))}

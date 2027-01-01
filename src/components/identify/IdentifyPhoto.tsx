@@ -90,7 +90,7 @@ export function IdentifyPhoto({ visionEnabled = false }: IdentifyPhotoProps) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm dark:bg-stone-950/95 border-b border-stone-200 dark:border-stone-800 px-4 py-3 pt-[calc(var(--sat)+0.75rem)]">
+      <div className="sticky top-0 z-30 bg-white dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 px-4 py-3 pt-[calc(var(--sat)+0.75rem)]">
         <h1 className="text-xl font-bold dark:text-stone-100">Identify</h1>
       </div>
 

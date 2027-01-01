@@ -6,7 +6,9 @@
     <meta name="theme-color" content="#16a34a" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#15803d" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- "default", not "black-translucent": iOS 26+ blurs the top of installed apps that draw under the status bar.
+         Page headers must also stay fully opaque, or iOS blurs them. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -1140,7 +1140,7 @@ export function Discover({
     return (
       <div className="flex flex-col h-full">
         {/* Header — matches RecipeDetail style */}
-        <div className="sticky top-0 z-30 flex items-center justify-between bg-white/95 backdrop-blur-sm dark:bg-stone-950/95 border-b border-stone-200 dark:border-stone-800 px-4 py-3 pt-[calc(var(--sat)+0.75rem)]">
+        <div className="sticky top-0 z-30 flex items-center justify-between bg-white dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 px-4 py-3 pt-[calc(var(--sat)+0.75rem)]">
           <button
             onClick={handleFeedBack}
             className="flex items-center gap-1 text-stone-600 dark:text-stone-400 font-medium text-sm"
@@ -1734,7 +1734,7 @@ export function Discover({
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm dark:bg-stone-950/95 border-b border-stone-200 dark:border-stone-800 px-4 pt-[var(--sat)] wk-header-decor relative">
+      <div className="sticky top-0 z-30 bg-white dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 px-4 pt-[var(--sat)] wk-header-decor relative">
         <div className="flex items-center justify-between py-3">
           <button
             onClick={() => navigate("/settings")}

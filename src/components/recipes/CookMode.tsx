@@ -76,7 +76,7 @@ export function CookMode({ onStartTimer }: CookModeProps) {
   return (
     <div className="min-h-screen bg-white dark:bg-stone-950 flex flex-col">
       {/* Header */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm dark:bg-stone-950/95 border-b border-stone-200 dark:border-stone-800 px-4 pt-[calc(var(--sat)+0.75rem)]">
+      <div className="sticky top-0 z-30 bg-white dark:bg-stone-950 border-b border-stone-200 dark:border-stone-800 px-4 pt-[calc(var(--sat)+0.75rem)]">
         <div className="flex items-center justify-between py-3">
           <div>
             <span className="text-sm font-semibold text-orange-500">
